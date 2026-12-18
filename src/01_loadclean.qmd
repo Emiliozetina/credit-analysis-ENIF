@@ -81,3 +81,43 @@ weighted.mean(enif$formal, enif$FAC_PER)
 
 ```
 
+## Predictors 
+
+```{r}
+#| label: predictors
+# Rural: locality with fewer than 15,000 inhabitants (TLOC 3 or 4)
+
+enif$rural <- enif$TLOC %in% c("3", "4")
+
+# Sex 
+enif$female <- enif$SEXO == "2"
+
+# Formal employment: social security through work (IMSS, ISSSTE, state ISSSTE, PEMEX, Defence, Navy)
+# Everyone else (no social security, other cover, not working, don't know) = FALSE 
+enif$formal_job <- enif$P3_13 %in% c("1", "2", "3", "4")
+
+# Smartphone ownership 
+enif$smartphone <- enif$P3_14 == "1"
+
+# Education (NIV) grouped into four levels; "99" not knowing becomes NA 
+
+edu_map <- c(
+    "00" = "primary_or_less", "01" = "primary_or_less", "02" = "primary_or_less", "03" = "secondary", "04" = "secondary", "05" = "secondary", "06" = "upper_secondary", "07" = "upper_secondary", "08" = "higher", "09" = "higher", "10" = "higher", "11" = "higher"
+)
+enif$education <- factor(
+    edu_map[enif$NIV],
+    levels = c("primary_or_less", "secondary", "upper_secondary", "higher")
+)
+
+# Age groups (same bands as CNBV, 2021)
+
+enif$age_group <- cut (enif$EDAD_V, breaks = c(17,29,39,49, 59,70), labels = c("18-29", "30-39", "40-49", "50-59", "60-70")
+)
+
+# Check new variables 
+for (v in c("rural", "female", "formal_job", "smartphone", "education", "age_group")){
+    print(v)
+    print(table(enif[[v]], useNA = "ifany"))
+}
+
+```
