@@ -1,0 +1,83 @@
+--- 
+title: "01 - Load and clean ENIF 2024" 
+format: 
+    html: 
+        embed-resources: true 
+execute: 
+    echo: true 
+    warning: false
+---
+
+```{r}
+#| label: setup
+library(here)
+```
+
+## Load data 
+
+```{r}
+#| label: load 
+# Read every column as text to keep the leading zeros of the codes (for example, NIV = "02", P3_11A = "02000")
+file_path <- here("data", "raw", "TMODULO.csv")
+tmodulo <- read.csv(file_path, colClasses = "character")
+
+dim(tmodulo) 
+```
+
+## Target population: adults 18-70
+```{r}
+#| label: filter-age
+# Convert the columns that are numeric
+tmodulo$EDAD_V <- as.integer(tmodulo$EDAD_V)
+tmodulo$FAC_PER <- as.numeric(tmodulo$FAC_PER)
+
+# Boolean mask: keep adults age 18-70
+keep <- tmodulo$EDAD_V >= 18 & tmodulo$EDAD_V <= 70
+enif <- tmodulo[keep, ]
+
+nrow(enif)
+sum(enif$FAC_PER)
+```
+
+## The outcome variables
+
+Formal credit: the person holds at least 1 of 9 formal credit products (Question 6.2.1-.9)
+Informal credit: the person borrowed from one informal source in the last 12 months (questions 6.1.1-.5)
+
+"1" = yes 
+"2" = no
+
+```{r}
+#| label: outcomes
+# Column names for example are (P6_2_1, P6_2_9, P6_1_1, etc.)
+
+formal_cols <- paste0("P6_2_", 1:9)
+informal_cols <- paste0("P6_1_", 1:5)
+
+# true if at least one of the columns is 1
+
+enif$formal <- rowSums(enif[, formal_cols] == "1") > 0
+enif$informal <- rowSums(enif[, informal_cols] == "1") > 0 
+
+# Four group typology, filled in with boolean masks 
+
+enif$typology <- "excluded"
+enif$typology[enif$formal & !enif$informal] <- "formal_only"
+enif$typology[!enif$formal & enif$informal] <- "informal_only"
+enif$typology[enif$formal & enif$informal] <- "mixed"
+
+enif$typology <- factor( 
+    enif$typology,
+    levels = c("formal_only", "informal_only", "mixed", "excluded")
+)
+
+# Unweighted counts 
+table(enif$formal)
+table(enif$informal)
+table(enif$typology)
+
+#Weighted share with formal credit 
+weighted.mean(enif$formal, enif$FAC_PER)
+
+```
+
