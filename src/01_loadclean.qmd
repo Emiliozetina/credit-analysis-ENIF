@@ -156,3 +156,26 @@ min_wage
 table(enif$income_group, useNA = "ifany")
 median(inc[has_inc & inc > 0])
 ```
+
+
+```{r}
+#| label: surveydesign
+# Built on the full sample and then restricted to ages 18-70
+# Rows being dropped before buidling it would understate the standard errors 
+
+new_vars <- c("LLAVEMOD", "formal", "informal", "typology", "rural", "female", "formal_job", "smartphone", "education", "age_group", "income_month", "income_group")
+
+
+full <- merge(tmodulo, enif[, new_vars], by = "LLAVEMOD", all.x = TRUE)
+full$in_scope <- full$EDAD_V >= 18 & full$EDAD_V <= 70
+
+design_full <- svydesign( 
+    ids= ~UPM_DIS,
+    strata= ~EST_DIS,
+    weights= ~FAC_PER,
+    data = full, 
+    nest = TRUE
+)
+design <- subset(design_full, in_scope)
+```
+
