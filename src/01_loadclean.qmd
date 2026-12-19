@@ -11,6 +11,7 @@ execute:
 ```{r}
 #| label: setup
 library(here)
+library(survey)
 ```
 
 ## Load data 
@@ -157,7 +158,7 @@ table(enif$income_group, useNA = "ifany")
 median(inc[has_inc & inc > 0])
 ```
 
-
+## Survey design
 ```{r}
 #| label: surveydesign
 # Built on the full sample and then restricted to ages 18-70
@@ -177,5 +178,13 @@ design_full <- svydesign(
     nest = TRUE
 )
 design <- subset(design_full, in_scope)
+svymean(~formal, design)
 ```
 
+## Save
+
+```{r}
+#| label: save
+saveRDS(enif, here("data", "processed", "enif_clean.rds"))
+saveRDS(design, here("data", "processed", "enif_design.rds"))
+```
