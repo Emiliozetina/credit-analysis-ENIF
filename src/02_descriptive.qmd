@@ -1,0 +1,82 @@
+--- 
+title: "02 - Weighted descriptive statistics" 
+format: 
+    html: 
+        embed-resources: true 
+execute: 
+    echo: true 
+    warning: false
+---
+
+```{r}
+#| label: setup
+library(here)
+library(survey)
+
+design <- readRDS(here("data", "processed", "enif_design.rds"))
+
+# 0/1 versions of the outcomes: svymean then returns a single share instead of one row for false and one for true 
+
+design <- update( design, formal01=as.numeric(formal), informal01 = as.numeric(informal))
+
+```
+
+## Overall shares
+
+```{r}
+#| label: overall
+for (outcome in c("formal01", "informal01")){
+    f <- as.formula(paste0("~", outcome))
+    # That builds formal01 from a string 
+    est <- svymean(f, design, na.rm = TRUE)
+    print(est)
+    print(confint(est))
+}
+
+#Weighted distribution of the four group typology 
+svymean(~typology, design, na.rm = TRUE)
+```
+
+## Shares by group
+```{r}
+#| label: sharesbygroup
+# Weighted percentage with 95% CI of an outcome for each category of a grouping, variable returns one row per category.
+
+share_by <- function(outcome, group, design){
+    res <- svyby(
+        as.formula(paste0("~", outcome)),
+        as.formula(paste0("~", group)),
+        design, svymean, na.rm = TRUE
+    )
+
+    ci <- confint(res)
+    data.frame(outcome = outcome, variable = group, 
+    category = as.character(res[[group]]),
+    pct = 100 * coef(res), 
+    ci_low = 100 * ci[, 1], 
+    ci_high = 100 * ci[, 2])
+}
+
+group_vars <- c("rural", "female", "smartphone", "formal_job", "education", "age_group", "income_group")
+
+# Collect one data frame for outcome and stack them 
+
+results <- list()
+for (outcome in c("formal01", "informal01")){
+    for (g in group_vars){
+        results[[length(results) +1 ]] <- share_by(outcome, g, design)
+    }
+}
+
+shares <- do.call(rbind, results)
+
+shares$pct <- round(shares$pct, 1)
+shares$ci_low <- round(shares$ci_low, 1)
+shares$ci_high <- round(shares$ci_high, 1)
+rownames(shares) <- NULL
+shares
+
+dir.create(here("outputs", "tables"), showWarnings = FALSE, recursive=TRUE)
+write.csv(shares, here("outputs", "tables", "shares_by_group.csv"), row.names = FALSE)
+
+```
