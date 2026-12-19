@@ -121,3 +121,38 @@ for (v in c("rural", "female", "formal_job", "smartphone", "education", "age_gro
 }
 
 ```
+
+## Monthly labour income 
+
+```{r}
+#| label: income 
+# Monthly labour income from P3_11A (Amount) and P3_11B (period)
+# P3_11A: blank = not working, "00000" = no income, "99888" = not reported 
+# P3_11B: 1 = week, 2 = fortnight, 3 = month, 4 = year
+
+amount <- as.numeric(enif$P3_11A)
+amount[enif$P3_11A %in% c("", "99888")] <- NA
+
+# Factor to convert each period to a month (like a Python dict)
+to_month <- c("1" = 30.4 / 7, "2" = 2, "3" = 1, "4" = 1 / 12)
+enif$income_month <- amount * to_month[enif$P3_11B]
+
+# 2024 general minimum wage: 248.93 pesos per day as said by CONASAMI (https://www.gob.mx/cms/uploads/attachment/file/873886/Tabla_de_Salarios_M_nimos_2024.pdf), 30.4 days per month.
+min_wage <- 248.93 * 30.4
+
+inc <- enif$income_month
+has_inc <- !is.na(inc)
+
+enif$income_group <- NA
+enif$income_group[enif$P3_11A %in% c("", "00000")] <- "no_income"
+enif$income_group[enif$P3_11A == "99888"] <- "not_reported"
+enif$income_group[has_inc & inc > 0 & inc < min_wage] <- "lt_1mw"
+enif$income_group[has_inc & inc >= min_wage & inc < 2 * min_wage] <- "1_2mw"
+enif$income_group[has_inc & inc >= 2 * min_wage] <- "ge_2mw"
+
+enif$income_group <- factor(enif$income_group, levels = c("no_income", "lt_1mw", "1_2mw", "ge_2mw", "not_reported"))
+
+min_wage
+table(enif$income_group, useNA = "ifany")
+median(inc[has_inc & inc > 0])
+```
