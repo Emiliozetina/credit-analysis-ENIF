@@ -82,5 +82,63 @@ write.csv(or_b, here("outputs", "tables", "model_b_or.csv"), row.names = FALSE)
 ```{r}
 #| label: h1interacition
 
+f_h1 <- as.formula(paste("formal01 ~ female + ", paste(controls, collapse = " + "), "+ rural:smartphone" ))
+
+model_h1 <- svyglm(f_h1, design = design_m, family = quasibinomial())
+
+
+or_h1 <- or_table(model_h1)
+or_h1[or_h1$term %in% c("ruralTRUE", "smartphoneTRUE", "ruralTRUE:smartphoneTRUE" ),]
+
+# For rural or aming smartphone owners 
+# exp(b_rural + b_interaction)
+
+rural_smart <- svycontrast(model_h1, c("ruralTRUE" = 1, "ruralTRUE:smartphoneTRUE" =1))
+
+round(exp(cbind(OR = coef(rural_smart), confint(rural_smart))), 2)
+
+write.csv(or_h1, here("outputs", "tables", "model_h1_or.csv"), row.names = FALSE)
+
+```
+
+## formal-informal association by income for H3
+
+```{r}
+#| label: h3interaction
+f_h3 <- as.formula(paste("formal01 ~ female + ", paste(controls, collapse = " + "), "+ informal01:income_group" ))
+
+model_h3 <- svyglm(f_h3, design = design_m, family = quasibinomial())
+
+# Check names of interaction terms 
+grep(":informal01", names(coef(model_h3)), value = TRUE)
+
+# Joint Wald test for the question, does the informal and formal association differ by income group? 
+
+regTermTest(model_h3, ~informal01:income_group)
+
+# Adjusted OR of informal credit within each income group
+
+inc_levels <- levels(design_m$variables$income_group)
+h3_or <- list()
+for (lvl in inc_levels){
+    w <- c("informal01" = 1)
+    if (lvl != "no_income"){
+        w[paste0("income_group", lvl, ":informal01")] <- 1
+    }
+    est <- svycontrast(model_h3, w)
+    ci <- confint(est)
+    h3_or[[length(h3_or) + 1]] <- data.frame(income_group = lvl, 
+    OR = round(exp(coef(est)), 2), 
+    ci_low = round(exp(ci[1]), 2), 
+    ci_high = round(exp(ci[2]), 2)
+    )
+}
+
+h3_or <- do.call(rbind, h3_or)
+
+rownames(h3_or) <- NULL
+h3_or
+
+write.csv(h3_or, here("outputs", "tables", "h3_informal_or_by_income.csv"), row.names = FALSE)
 
 ```
