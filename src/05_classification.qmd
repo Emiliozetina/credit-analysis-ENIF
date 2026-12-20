@@ -1,0 +1,162 @@
+--- 
+title: "05 - Classification: train/test evaluation" 
+format: 
+    html: 
+        embed-resources: true 
+execute: 
+    echo: true 
+    warning: false
+---
+
+
+
+```{r}
+#| label: setup
+
+library(here)
+library(pROC)
+
+enif <- readRDS(here("data", "processed", "enif_clean.rds"))
+
+# Same analytic sample as the one from notebook 04 
+
+df <- enif[!is.na(enif$education), ]
+df$formal01 <- as.numeric(df$formal)
+df$informal01 <- as.numeric(df$informal)
+df$w <- df$FAC_PER / mean(df$FAC_PER)
+nrow(df)
+```
+
+
+
+```{r}
+#| label: split
+
+# Stratified 70/30 split: sample 70% within each outcome class 
+
+set.seed(42)
+
+train_idx <- c()
+for (cls in c(0 ,1)){
+    idx <- which(df$formal01 == cls)
+    train_idx <- c(train_idx, sample(idx, round(0.7 * length(idx))))
+}
+
+train <- df[train_idx, ]
+test <- df[-train_idx, ]
+
+c(train = nrow(train), test = nrow(test))
+round(c(train = mean(train$formal01), test = mean(test$formal01)), 3)
+```
+
+
+```{r}
+#| label: fit
+
+socio_vars <- c("female", "rural", "age_group", "education")
+full_vars <- c(socio_vars, "formal_job", "income_group", "smartphone", "informal01")
+
+model_vars <- list(socio = socio_vars, full = full_vars)
+
+fits <- list()
+for (name in names(model_vars)) {
+    f <- as.formula(paste("formal01 ~", paste(model_vars[[name]], collapse = " + ")))
+    fits[[name]] <- glm(f, data = train, family = quasibinomial(), weights = w)
+}
+
+# Predicted probabilities on train and test (like model.predict_proba)
+
+pred <- list()
+for (name in names(fits)){
+    pred[[name]] <- list(
+        train = predict(fits[[name]], newdata = train, type = "response"),
+        test = predict(fits[[name]], newdata = test, type = "response")
+    )
+}
+
+summary(pred$full$test)
+
+```
+
+
+## Evaluation on the test set
+```{r}
+#| label: evaluate
+
+# The evaluation of each models is based on the following : 
+# 1. Choose the threshold on TRAIN with Youden's J (sensitivity + specificity - 1)
+# 2. Apply it to TEST which leads to confusion matrix and metrics 
+# 3. AUC with 95% CI on TEST
+
+metrics <- list()
+rocs <- list()
+
+for (name in names(fits)){
+    roc_train <- roc(train$formal01, pred[[name]]$train, quiet = TRUE)
+    thr <- coords(roc_train, "best", best.method = "youden", ret = "threshold")$threshold[1]
+
+    pred_class <- as.numeric(pred[[name]]$test >= thr)
+    cat("\nModel: ", name, "\n")
+    print(table(predicted = pred_class, actual = test$formal01))
+
+    tp <- sum(pred_class == 1 & test$formal01 == 1)
+    tn <- sum(pred_class == 0 & test$formal01 == 0)
+    fp <- sum(pred_class == 1 & test$formal01 == 0)
+    fn <- sum(pred_class == 0 & test$formal01 == 1)
+
+    rocs[[name]] <- roc(test$formal01, pred[[name]]$test, quiet = TRUE)
+    auc_ci <- ci.auc(rocs[[name]])
+
+    metrics[[length(metrics) +1]] <- data.frame(
+        model = name, 
+        threshold = round(thr, 3 ),
+        accuracy = round((tp + tn)/(tp+tn + fp +fn), 3),
+        sensitivity = round(tp / (tp + fn), 3),
+        specificity = round(tn / (tn + fp), 3), 
+        auc = round(auc_ci[2],3),
+        auc_low = round(auc_ci[1], 3),
+        auc_high = round(auc_ci[3], 3) 
+
+    )
+
+}
+
+metrics <- do.call(rbind, metrics)
+metrics
+
+# Baseline
+
+round(1 - mean (test$formal01), 3)
+
+# Question: Does adding economic / digital variables improve discriminatination while paired with a DeLong test? 
+
+roc.test(rocs$socio, rocs$full)
+
+write.csv(metrics, here("outputs", "tables", "classification_metrics.csv"), row.names = FALSE)
+```
+
+## Roc figureeee 
+```{r}
+#| label: roc-plot
+
+# Draws both ROC curves 
+
+draw_roc <- function(){
+    plot(rocs$socio, col = "grey", lwd = 2, legacy.axes = TRUE, xlab = "1 - Specificity", ylab = "Sensitivity")
+
+
+    plot(rocs$full, col = "black", lwd = 2, add = TRUE)
+
+    legend("bottomright", lwd = 2, col = c("grey", "black"),
+    legend = c(paste0("Socio-demographic (AUC = ", metrics$auc[1], ")"), paste0("Full (AUC = ", metrics$auc[2], ")")))
+}
+
+
+draw_roc()
+
+
+dir.create(here("outputs", "figures"), showWarnings = FALSE, recursive = TRUE)
+png(here("outputs", "figures", "roc_test.png"), width = 1800, height = 1800, res = 300)
+draw_roc()
+dev.off()
+```
