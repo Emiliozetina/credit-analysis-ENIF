@@ -1,0 +1,86 @@
+--- 
+title: "04 - survey weighted logistic regression" 
+format: 
+    html: 
+        embed-resources: true 
+execute: 
+    echo: true 
+    warning: false
+---
+
+```{r}
+#| label: setup
+
+library(here)
+library(survey)
+
+design <- readRDS(here("data", "processed", "enif_design.rds"))
+
+design <- update( 
+    design, 
+    formal01= as.numeric(formal),
+    informal01= as.numeric(informal)
+)
+
+# Same analytic sample for every model
+#The 3 adults with missing education are dropped so models are comparable 
+
+design_m <- subset(design, !is.na(education))
+sum(weights(design_m) > 0) 
+
+# Turn the fitted svyglm into a table of odds ratios with 95% CI and p values
+
+or_table <- function(model){
+    est <- exp(cbind(coef(model), confint(model)))
+    out <- data.frame(
+        term = rownames(est),
+        OR = round(est[, 1], 2), 
+        ci_low = round(est[, 2], 2),
+        ci_high = round(est[, 3], 2),
+        p = signif(summary(model)$coefficients[, 4], 3)
+    )
+    rownames(out) <- NULL
+    out
+}
+
+```
+
+
+## H2 sex gap before and after controls
+
+```{r}
+#| label: h2-models
+
+# Model A is sex only 
+
+model_a <- svyglm(formal01 ~ female, design = design_m, family = quasibinomial())
+
+# Model B is sex plus controls (So no account ownership)
+
+controls <- c("rural", "smartphone", "formal_job", "education", "age_group", "income_group", "informal01")
+
+f_b <- as.formula(paste("formal01 ~ female +", paste(controls, collapse = " + ")))
+model_b <- svyglm(f_b, design = design_m, family = quasibinomial())
+
+or_a <- or_table(model_a)
+or_b <- or_table(model_b)
+or_b
+
+#Female OR before and after adjustment 
+
+rbind(
+    bivariate = or_a[or_a$term == "femaleTRUE", ],
+    adjusted = or_b[or_b$term == "femaleTRUE", ]
+)
+
+write.csv(or_b, here("outputs", "tables", "model_b_or.csv"), row.names = FALSE)
+
+```
+
+## H1: rural gap by smartphone ownership 
+
+```{r}
+#| label: h1interacition
+
+
+```
