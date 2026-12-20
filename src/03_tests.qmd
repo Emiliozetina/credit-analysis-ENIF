@@ -1,0 +1,99 @@
+--- 
+title: "03 . Design-based hypothesis tests" 
+format: 
+    html: 
+        embed-resources: true 
+execute: 
+    echo: true 
+    warning: false
+---
+
+```{r}
+#| label: setup
+
+library(here)
+library(survey)
+
+design <- readRDS(here("data", "processed", "enif_design.rds"))
+
+# Low-income flag for H3: no income or < 1 minimum wage. 
+# "not_reported" is set to NA so it stays out of the comparison. 
+
+low <- design$variables$income_group %in% c("no_income", "lt_1mw")
+low[design$variables$income_group == "not_reported"] <- NA
+
+design <- update( 
+    design, 
+    formal01= as.numeric(formal),
+    informal01= as.numeric(informal),
+    low_income = low
+)
+
+group_vars <- c("rural", "female", "smartphone", "formal_job", "education", "age_group", "income_group")
+```
+
+## Rao-Scott chi-square tests
+
+```{r}
+#| label: Rao-scott-chisq-test
+
+# Design-adjusted chi square test of each outcome 
+#The grouping variable. svychisq defautls to the second order correction (F test)
+
+tests <- list()
+for (outcome in c("formal01", "informal01")){
+    for (g in group_vars){
+        f <- as.formula(paste0("~", outcome, " + ", g))
+        res <- svychisq(f, design)
+        tests[[length(tests)+ 1]] <- data.frame(
+            outcome=outcome, 
+            variable=g,
+            F = round(unname(res$statistic), 2),
+            ndf = round(unname(res$parameter[1]), 2),
+            ddf = round(unname(res$parameter[2]), 1),
+            p = unname(res$p.value)
+        )
+    }
+}
+
+tests <- do.call(rbind, tests)
+
+tests$p_bonf <- p.adjust(tests$p, method = "bonferroni")
+tests$p_bh <- p.adjust(tests$p, method = "BH")
+tests$sig_bonf <- tests$p_bonf < 0.05
+
+tests$p <- signif(tests$p, 3)
+tests$p_bonf <- signif(tests$p_bonf, 3)
+tests$p_bh <- signif(tests$p_bh, 3)
+rownames(tests) <- NULL
+tests
+
+write.csv(tests, here("outputs", "tables", "chisq_tests.csv"), row.names = FALSE)
+
+```
+
+
+## H3 / informal / formal assocation
+```{r}
+#| label: Formal-informal
+# ratio of holding formal credit or informal credit vs non borrowers
+# A logit with a single binary predictor to get the weighted 2x2 odds ratio 
+
+or_table <- function(d) {
+    m <- svyglm(formal01 ~ informal01, design = d, family = quasibinomial())
+    est <- exp(cbind(OR = coef(m), confint(m)))
+    round(est["informal01", ], 2)
+}
+
+or_results <- list(
+    all= or_table(design),
+    low_income = or_table(subset(design, !is.na(low_income) & low_income)),
+    not_low = or_table(subset(design, !is.na(low_income) & !low_income))
+)
+
+do.call(rbind, or_results)
+
+svychisq(~formal01 + informal01, design)
+
+```
+

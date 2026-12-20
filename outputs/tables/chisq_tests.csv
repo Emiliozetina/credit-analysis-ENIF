@@ -1,0 +1,15 @@
+"outcome","variable","F","ndf","ddf","p","p_bonf","p_bh","sig_bonf"
+"formal01","rural",110.12,1,1968,4.19e-25,5.86e-24,1.17e-24,TRUE
+"formal01","female",4.3,1,1968,0.0381,0.534,0.0534,FALSE
+"formal01","smartphone",327.94,1,1968,6.49e-68,9.08e-67,2.27e-67,TRUE
+"formal01","formal_job",413.79,1,1968,1.21e-83,1.69e-82,5.63e-83,TRUE
+"formal01","education",160.43,2.96,5828.4,9.94e-99,1.39e-97,1.39e-97,TRUE
+"formal01","age_group",23.74,3.93,7738.4,3e-19,4.2e-18,6e-19,TRUE
+"formal01","income_group",104.5,3.87,7608.5,4.63e-84,6.49e-83,3.24e-83,TRUE
+"informal01","rural",2.03,1,1968,0.154,1,0.196,FALSE
+"informal01","female",0.42,1,1968,0.519,1,0.605,FALSE
+"informal01","smartphone",0.12,1,1968,0.735,1,0.775,FALSE
+"informal01","formal_job",0.08,1,1968,0.775,1,0.775,FALSE
+"informal01","education",5.61,2.89,5697.3,0.000917,0.0128,0.00143,TRUE
+"informal01","age_group",13.29,3.96,7783.6,1.07e-10,1.49e-09,1.87e-10,TRUE
+"informal01","income_group",28.67,3.89,7654.5,4.21e-23,5.89e-22,9.82e-23,TRUE
