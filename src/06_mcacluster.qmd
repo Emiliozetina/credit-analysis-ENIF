@@ -1,0 +1,272 @@
+--- 
+title: "06 MCA and Clustering" 
+format: 
+    html: 
+        embed-resources: true 
+execute: 
+    echo: true 
+    warning: false
+---
+
+
+
+```{r}
+#| label: setup
+
+library(here)
+library(FactoMineR)
+library(cluster)
+
+enif <- readRDS(here("data", "processed", "enif_clean.rds"))
+
+# Using the same analytic samples as notebooks 4 and 5 
+
+df <- enif[!is.na(enif$education), ]
+
+nrow(df)
+
+# Normalized survey weights, passed to MCA as row weigths 
+w <- df$FAC_PER / mean(df$FAC_PER)
+```
+
+## Variables for MCA
+
+```{r}
+#| label: mcadata
+
+# MCA needs factors with readable and unique category labels 
+
+
+mca_df <- data.frame( 
+    sex = ifelse(df$female, "female", "male"),
+    area= ifelse(df$rural, "rural", "urban"),
+    age = df$age_group,
+    education = df$education,
+    employment= ifelse(df$formal_job, "formal_job", "no_formal_job"),
+    income = df$income_group,
+    phone = ifelse(df$smartphone, "smartphone", "no_smartphone"),
+    typology = df$typology 
+)
+
+
+for (v in names(mca_df)){
+    mca_df[[v]] <- factor (mca_df[[v]])
+}
+
+
+for (v in names(mca_df)){
+    print(table(mca_df[[v]]))
+}
+```
+
+
+## MCA 
+
+```{r}
+#| label: mca
+
+sup_col <- which(names(mca_df) == "typology")
+mca_res <- MCA(mca_df, quali.sup = sup_col, row.w = w, ncp = 10, graph = FALSE)
+
+round(mca_res$eig, 3)
+
+# Keep dimensiones who eigenvalue exceeds 1/Q
+
+
+Q <- ncol(mca_df) -1
+keep_dims <- sum(mca_res$eig[, 1] > 1 / Q)
+keep_dims
+ 
+```
+
+
+## Dimension definition 
+```{r}
+#| label: mcamap
+
+
+# Contribution of each category to dimensions 1 and 2 
+round(mca_res$var$contrib[, 1:2], 1)
+# Coords of the credit typology on dimensions 1 and 2 
+round(mca_res$quali.sup$coord[, 1:2], 2)
+
+```
+
+
+## Dot plot 
+
+```{r}
+#| label: mcadotplot
+
+# Coords on dimensions 1-2 for active categories + credit typology 
+
+coords <- rbind(mca_res$var$coord[, 1:2], mca_res$quali.sup$coord[, 1:2])
+
+# Display order and readable labels grouped by variable
+
+groups <- list(
+    "Credit typology" = c(formal_only = "Formal only", mixed = "Mixed", informal_only = "Informal only", excluded = "Excluded"),
+    "Income" = c(ge_2mw = "≥2 MW", `1_2mw` = "1-2 MW", lt_1mw = "<1   MW", no_income = "No income", not_reported = "Not reported"),
+    "Education" = c(higher = "Higher", upper_secondary = "Upper secondary", secondary = "Secondary", primary_or_less = "Primary or less" ),
+    "Employment" = c(formal_job = "Formal job", no_formal_job = "No formal job"),
+    "Smartphone" = c(smartphone = "Yes", no_smartphone = "No"),
+    "Area" = c(urban = "Urban", rural = "Rural"),
+    "Age" = c('18-29' = "18-29", '30-39' = "30-39", '40-49' = "40-49", '50-59' = "50-59", '60-70' = "60-70"),
+    "Sex" = c(male = "Male", female = "Female")
+
+
+)
+
+# One row per cat with its y postion 
+
+rows <- list()
+heads <- list()
+y <- 0 
+for (g in names(groups)){
+    heads[[length(heads) +1]] <- data.frame(group = g, y = y)
+    y <- y - 1 
+    for (key in names(groups[[g]])) {
+        rows[[length(rows) + 1]] <- data.frame(
+            label = groups[[g]][[key]],
+            y = y, 
+            typology = (g == "Credit typology"),
+            dim1 = coords[key, 1],
+            dim2 = coords[key, 2]
+        )
+        y <- y -1
+    }
+    y <- y - 0.5
+}
+
+rows <- do.call(rbind, rows)
+heads <- do.call(rbind, heads)
+
+
+dim_titles <- c(
+    paste0("Dimension 1 (", round(mca_res$eig[1, 2], 1), "%): socio-economic"),
+    paste0("Dimension 2 (", round(mca_res$eig[2, 2], 1), "%): generational")
+)
+
+# Panels sharing the same rows: same thing, one for the notebook one for the png 
+
+draw_dotplot <- function(){
+    par(mfrow = c(1,2))
+    for (d in 1:2){
+        if (d == 1) par(mar = c(4, 8, 3, 1)) else par(mar = c(4, 1, 3, 1))
+        x <- rows[[paste0("dim", d)]]
+
+        plot(x, rows$y, type = "n", xlim = c(-1.5, 1.6), ylim = c(min(rows$y) - 0.5, 0.5), yaxt = "n", bty = "n", xlab = "Category coordinate", ylab = "", main = dim_titles[d], cex.main = 0.85)
+
+        abline(h = rows$y, col = "grey90")
+        abline(v = 0, col = "grey60")
+
+
+        
+        points(x, rows$y, 
+            pch = ifelse(rows$typology, 15, 19), 
+            col = ifelse(rows$typology, "black", "grey"), 
+            cex = ifelse(rows$typology, 1.4, 1))
+
+        if (d == 1){
+            axis(2, at = rows$y, labels = rows$label, las = 1, tick = FALSE, cex.axis = 0.75)
+            axis(2, at = heads$y, labels = heads$group, las = 1, tick = FALSE, cex.axis = 0.75, font.axis = 2)
+        }
+    }
+
+    par(mfrow = c(1,1))
+}
+
+draw_dotplot()
+
+png(here("outputs", "figures", "mca_dotplot.png"), width = 2400, height = 2700, res = 300)
+
+draw_dotplot()
+dev.off()
+```
+
+
+
+
+## Clustering
+```{r}
+#| label: choosek
+
+X <- mca_res$ind$coord[, 1:keep_dims]
+
+#silhouette needs all pairwise distances, given 12k x 12k is too heavy for memory, it is computed on a random subsample of 3,000 people
+
+set.seed(42)
+sub_idx <- sample(nrow(X), 3000)
+d_sub <- dist(X[sub_idx, ])
+
+k_results <- list()
+km_fits <- list()
+
+for (k in 2:8){
+    km <- kmeans(X, centers = k, nstart = 25, iter.max = 100)
+    km_fits[[as.character(k)]] <- km 
+    sil <- silhouette(km$cluster[sub_idx], d_sub)
+    k_results[[length(k_results) + 1]] <- data.frame(
+        k =k,
+        avg_silhouette = round(mean(sil[, "sil_width"]), 3),
+        within_ss = round(km$tot.withinss, 1)
+    )
+}
+
+k_table <- do.call(rbind, k_results)
+k_table 
+
+#Silhoutte and elbow called for notebook and for png
+
+draw_k <- function(){
+    par(mfrow = c(1,2))
+    plot(k_table$k, k_table$avg_silhouette, type = "b", pch = 19, ylim = c(0,0.3), xlab = "Number of clusters (k)", ylab = "Average silhouette width")
+    abline(h=0.25, lty = 2, col = "grey")
+    plot(k_table$k, k_table$within_ss, type = "b", pch = 19, xlab = "Number of clusters (k)", ylab = "Total within cluster sum of squares")
+    par(mfrow = c(1,1 ))
+}
+
+draw_k()
+
+png(here("outputs", "figures", "choose_k.png"), width = 2400, height = 1200, res = 300)
+
+draw_k()
+dev.off()
+
+```
+
+
+## Final clusters and weighted profiles 
+
+```{r}
+#| label: clusters
+
+k_final <- 6 
+km <- km_fits[[as.character(k_final)]]
+df$cluster <- factor(km$cluster)
+
+# Weighted size of each cluster 
+round(tapply(w, df$cluster, sum) / sum(w)*100, 1)
+
+# Weighted profile
+
+profiles <- list()
+for (v in names(mca_df)){
+    for (lvl in levels(mca_df[[v]])){
+        is_lvl <- as.numeric(mca_df[[v]] == lvl)
+        pct_by_cluster <- tapply( w * is_lvl, df$cluster, sum) / tapply (w, df$cluster, sum ) * 100
+        pct_overall <- sum(w * is_lvl) / sum(w) * 100 
+        profiles[[length(profiles) + 1]] <- data.frame(
+            variable = v, category = lvl, all = round(pct_overall, 1), t(round(pct_by_cluster, 1))
+        ) 
+    }
+}
+
+profiles <- do.call(rbind, profiles)
+names(profiles)[4:ncol(profiles)] <- paste0("cluster_", 1:k_final)
+rownames(profiles) <- NULL
+profiles
+
+write.csv(profiles, here("outputs", "tables", "cluster_profiles.csv"), row.names = FALSE)
+
+```
