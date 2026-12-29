@@ -188,3 +188,34 @@ svymean(~formal, design)
 saveRDS(enif, here("data", "processed", "enif_clean.rds"))
 saveRDS(design, here("data", "processed", "enif_design.rds"))
 ```
+
+## Check for linerised standard error
+
+```{r}
+#| label: manualcheck
+
+# A manual taylor-linearised SE of the weighted proportion base on Verma and Betti 2011, more info on this can be found on the analysis
+
+w <- ifelse(full$in_scope, full$FAC_PER, 0)
+
+#Here 1 holds formal credit
+y <- as.numeric(full$formal %in% TRUE)
+
+p_hat <- sum(w * y) / sum(w)
+u <- w * (y - p_hat) / sum(w)
+
+psu_total <- tapply(u, full$UPM_DIS, sum)
+psu_stratum <- tapply(full$EST_DIS, full$UPM_DIS, function(s) s[1])
+
+
+var_p <- 0
+for (k in unique(psu_stratum)){
+    # PSU total in stratum k
+    u_k <- psu_total[psu_stratum == k]
+    a_k <- length (u_k)
+    var_p <- var_p + a_k / (a_k - 1) * sum((u_k -mean(u_k))^2)
+}
+
+c(p_hat = p_hat, se = sqrt(var_p))
+
+```
