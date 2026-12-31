@@ -99,6 +99,19 @@ round(exp(cbind(OR = coef(rural_smart), confint(rural_smart))), 2)
 
 write.csv(or_h1, here("outputs", "tables", "model_h1_or.csv"), row.names = FALSE)
 
+
+# Extra for the table 4
+
+
+#Rural or among smartphone owners
+t_stat <- coef(rural_smart) / SE(rural_smart)
+2 * pt(-abs(t_stat), df = model_h1$df.residual)
+
+# Rural x smartphone counts
+
+v <- design_m$variables[weights(design_m) > 0, ]
+table(rural = v$rural, smartphone = v$smartphone)
+
 ```
 
 ## formal-informal association by income for H3
