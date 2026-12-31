@@ -97,3 +97,14 @@ svychisq(~formal01 + informal01, design)
 
 ```
 
+## Table 3 
+
+```{r}
+#| label: overallprevalence
+
+for (outcome in c("formal01", "informal01")) {
+    est <- svymean(as.formula(paste0("~", outcome)), design)
+   print(round(100 * c(est = coef(est)[[1]], confint(est)), 1))
+}
+
+```
